@@ -19,51 +19,80 @@ COLOR_BASELINE = "#c3c2b7"
 st.set_page_config(page_title="SEC 공시 분석", layout="wide")
 
 # 가벼운 스타일 다듬기 (Streamlit 위젯 구조는 그대로 두고 CSS만 얹는다).
-# 차트에 쓰는 dataviz 팔레트(파랑/빨강 diverging + 중립 잉크 톤)를 그대로 재사용해
-# 화면 전체 톤을 통일한다.
+# DESIGN-apple.md의 색/타이포/radius/그림자 철학을 UI 크롬(버튼·카드·헤더)에 적용한다.
+# 전면 풀블리드 제품 타일·글로벌 네비바·configurator 칩·floating sticky bar는
+# 마케팅 사이트 전용 구조라 이 데이터 대시보드에는 대응되는 화면 요소가 없어 제외했다.
+# 차트 마크 색(COLOR_ACQUIRED/COLOR_DISPOSED)은 dataviz 스킬로 접근성 검증된 값이라
+# 애플 팔레트로 바꾸지 않고 그대로 둔다 — 데이터 인코딩과 브랜드 크롬은 별개로 취급.
 st.markdown(
     """
     <style>
-    .stApp { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-
-    [data-testid="stMetric"] {
-        background: #fcfcfb;
-        border: 1px solid #e1e0d9;
-        border-radius: 12px;
-        padding: 1rem 1.1rem;
+    .stApp {
+        --apple-primary: #0066cc;      /* Action Blue */
+        --apple-primary-dark: #2997ff; /* Sky Link Blue, 다크 서피스용 */
+        --apple-ink: #1d1d1f;
+        --apple-parchment: #f5f5f7;
+        --apple-hairline: #e0e0e0;
+        --apple-muted: #7a7a7a;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: var(--apple-ink);
     }
-    [data-testid="stMetricLabel"] { color: #52514e; }
+
+    /* 헤드라인: SF Pro Display 느낌 — weight 600 + 살짝 좁힌 자간. weight 500은 쓰지 않는다. */
+    h1, h2, h3 { font-weight: 600; letter-spacing: -0.02em; }
+
+    /* 본문: 17px/1.47 — 애플 특유의 "읽는" 속도 (기본 16px보다 한 단계 여유롭게) */
+    p, li, .stMarkdown { font-size: 17px; line-height: 1.47; }
+
+    /* 카드류: 그림자 없이 hairline 보더 + lg(18px) 라운드만 — 그림자는 제품 사진 전용이라는 원칙을 따라 UI 크롬에는 쓰지 않는다 */
+    [data-testid="stMetric"] {
+        background: var(--apple-parchment);
+        border: 1px solid var(--apple-hairline);
+        border-radius: 18px;
+        padding: 1rem 1.1rem;
+        box-shadow: none;
+    }
+    [data-testid="stMetricLabel"] { color: var(--apple-muted); }
 
     [data-testid="stExpander"] {
-        border: 1px solid #e1e0d9;
-        border-radius: 12px;
+        border: 1px solid var(--apple-hairline);
+        border-radius: 18px;
+        box-shadow: none;
     }
 
     [data-testid="stDataFrame"] {
-        border: 1px solid #e1e0d9;
-        border-radius: 10px;
+        border: 1px solid var(--apple-hairline);
+        border-radius: 18px;
         overflow: hidden;
+        box-shadow: none;
     }
 
+    /* 버튼: 시그니처 필(pill) 라디우스 + active 시 scale(0.95) — 애플 전체에서 쓰는 유일한 마이크로 인터랙션 */
     .stButton > button {
-        border-radius: 8px;
-        border: 1px solid #2a78d6;
-        transition: background-color 150ms ease, color 150ms ease;
+        border-radius: 9999px;
+        border: 1px solid var(--apple-primary);
+        color: var(--apple-primary);
+        background: transparent;
+        font-weight: 400;
+        box-shadow: none;
+        transition: transform 120ms ease, background-color 150ms ease, color 150ms ease;
     }
     .stButton > button:hover {
-        background-color: #2a78d6;
+        background-color: var(--apple-primary);
         color: #ffffff;
     }
-
-    h1, h2, h3 { letter-spacing: -0.01em; }
+    .stButton > button:active {
+        transform: scale(0.95);
+    }
 
     @media (prefers-color-scheme: dark) {
-        [data-testid="stMetric"] { background: #1a1a19; border-color: #2c2c2a; }
-        [data-testid="stMetricLabel"] { color: #c3c2b7; }
-        [data-testid="stExpander"] { border-color: #2c2c2a; }
-        [data-testid="stDataFrame"] { border-color: #2c2c2a; }
-        .stButton > button { border-color: #3987e5; }
-        .stButton > button:hover { background-color: #3987e5; }
+        .stApp {
+            --apple-primary: #2997ff;   /* 다크 서피스에서는 Sky Link Blue로 전환 */
+            --apple-ink: #ffffff;
+            --apple-parchment: #272729;
+            --apple-hairline: #333333;
+            --apple-muted: #cccccc;
+        }
     }
     </style>
     """,
