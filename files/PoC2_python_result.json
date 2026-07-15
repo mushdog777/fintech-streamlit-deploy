@@ -1,0 +1,71 @@
+{
+  "total_parsed": 5,
+  "parse_errors": 0,
+  "mapped": 4,
+  "accuracy_pct": 80.0,
+  "fallback_attempted": 1,
+  "fallback_success": 0,
+  "unmapped_cusips": [
+    "999999999"
+  ],
+  "records": [
+    {
+      "nameOfIssuer": "APPLE INC",
+      "titleOfClass": "COM",
+      "cusip": "037833100",
+      "value": "15234000",
+      "sshPrnamt": "102340",
+      "sshPrnamtType": "SH",
+      "investmentDiscretion": "SOLE",
+      "votingAuthority": "\n      ",
+      "ticker": "AAPL",
+      "mapping_source": "로컬 DB"
+    },
+    {
+      "nameOfIssuer": "MICROSOFT CORP",
+      "titleOfClass": "COM",
+      "cusip": "594918104",
+      "value": "9871000",
+      "sshPrnamt": "21500",
+      "sshPrnamtType": "SH",
+      "investmentDiscretion": "SOLE",
+      "votingAuthority": "\n      ",
+      "ticker": "MSFT",
+      "mapping_source": "로컬 DB"
+    },
+    {
+      "nameOfIssuer": "UNKNOWN SMALLCAP HOLDING CO",
+      "titleOfClass": "COM",
+      "cusip": "999999999",
+      "value": "50000",
+      "sshPrnamt": "1000",
+      "sshPrnamtType": "SH",
+      "investmentDiscretion": "SOLE",
+      "votingAuthority": "\n      ",
+      "ticker": null,
+      "mapping_source": "매핑 실패 (2차 조회 불가: HTTP Error 403: Forbidden)"
+    },
+    {
+      "nameOfIssuer": "AMAZON COM INC",
+      "titleOfClass": "COM",
+      "cusip": "023135106",
+      "value": "7345000",
+      "sshPrnamt": "41200",
+      "sshPrnamtType": "SH",
+      "investmentDiscretion": "SOLE",
+      "ticker": "AMZN",
+      "mapping_source": "로컬 DB"
+    },
+    {
+      "nameOfIssuer": "TESLA INC",
+      "titleOfClass": "COM",
+      "cusip": "88160R101",
+      "value": "3120000",
+      "sshPrnamt": "9800",
+      "sshPrnamtType": "SH",
+      "investmentDiscretion": "SOLE",
+      "ticker": "TSLA",
+      "mapping_source": "로컬 DB"
+    }
+  ]
+}

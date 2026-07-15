@@ -1,0 +1,25 @@
+{
+  "total_requests": 50,
+  "rate_limit_per_sec": 9,
+  "total_duration_ms": 6429,
+  "max_requests_in_any_1sec_window": 8,
+  "status_counts": {
+    "200": 50
+  },
+  "per_second_buckets": {
+    "0": 8,
+    "1": 8,
+    "2": 7,
+    "3": 8,
+    "4": 8,
+    "5": 7,
+    "6": 4
+  },
+  "user_agent_missing_status": 403,
+  "pass_criteria": {
+    "max_rate_under_limit": true,
+    "zero_blocked": true,
+    "user_agent_enforced": true
+  },
+  "verdict": "GO"
+}
