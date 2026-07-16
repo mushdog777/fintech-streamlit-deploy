@@ -6,15 +6,51 @@ services/ 계층의 테스트 통과된 함수만 호출한다. 새로운 데이
 
 import altair as alt
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 import streamlit.components.v1 as components
 
-from services import edgar_search, form4_parser, thirteenf_parser
+from services import edgar_search, form4_parser, sentiment_client, thirteenf_parser
 
 # 다이버징 팔레트(취득=파랑 / 처분=빨강) — dataviz 스킬의 검증된 diverging pair
 COLOR_ACQUIRED = "#2a78d6"
 COLOR_DISPOSED = "#e34948"
 COLOR_BASELINE = "#c3c2b7"
+
+# 매수/매도 게이지 색(참고 이미지의 TradingView 관행 그대로 — 초록=매수/빨강=매도).
+# 이 팔레트는 감성분석 게이지 전용이며, 위 다이버징 팔레트와는 별개다.
+SIGNAL_COLORS = {
+    "Strong Buy": "#2e7d32",
+    "Buy": "#66bb6a",
+    "Neutral": "#7a7a7a",
+    "Sell": "#ef5350",
+    "Strong Sell": "#c62828",
+}
+
+
+def render_sentiment_gauge(score: float) -> go.Figure:
+    """FinBERT 감성 점수(-1~1)를 참고 이미지 스타일의 5구간 게이지로 그린다."""
+    fig = go.Figure(
+        go.Indicator(
+            mode="gauge",
+            value=score,
+            gauge={
+                "shape": "angular",
+                "axis": {"range": [-1, 1], "tickvals": [-1, -0.6, -0.2, 0.2, 0.6, 1], "ticktext": [""] * 6},
+                "bar": {"color": "rgba(0,0,0,0)"},
+                "steps": [
+                    {"range": [-1, -0.6], "color": SIGNAL_COLORS["Strong Sell"]},
+                    {"range": [-0.6, -0.2], "color": "#ef9a9a"},
+                    {"range": [-0.2, 0.2], "color": "#e0e0e0"},
+                    {"range": [0.2, 0.6], "color": "#a5d6a7"},
+                    {"range": [0.6, 1], "color": SIGNAL_COLORS["Strong Buy"]},
+                ],
+                "threshold": {"line": {"color": "#1d1d1f", "width": 4}, "thickness": 0.9, "value": score},
+            },
+        )
+    )
+    fig.update_layout(height=240, margin=dict(l=30, r=30, t=10, b=10))
+    return fig
 
 st.set_page_config(page_title="SEC 공시 분석", layout="wide")
 
@@ -238,23 +274,56 @@ if company:
                         st.altair_chart(trend_baseline + trend_bars, use_container_width=True)
                         st.dataframe(trend_df.drop(columns=["구분", "label"]), use_container_width=True)
 
+        preview_text = None
         with st.expander("공시 원문 보기" if is_form4 else "공시 미리보기", expanded=preview_expanded):
             try:
-                preview = edgar_search.get_filing_text(picked_filing["document_url"], max_chars=200_000)
+                preview_text = edgar_search.get_filing_text(picked_filing["document_url"], max_chars=200_000)
                 # URL 확장자가 아니라 실제 응답 내용으로 판단한다 — SEC는 "*.xml" 경로도
                 # (예: xslF345X06/form4.xml) 서버에서 XSLT로 변환해 실제로는 HTML을 돌려준다.
                 # inline XBRL 문서(10-Q/10-K 등)는 <html> 앞에 XML 선언과 주석이 붙으므로
                 # startswith가 아니라 앞부분 어딘가에 <html 태그가 있는지로 판단해야 한다.
-                if "<html" in preview[:2000].lower():
-                    components.html(preview, height=600, scrolling=True)
+                if "<html" in preview_text[:2000].lower():
+                    components.html(preview_text, height=600, scrolling=True)
                 else:
-                    st.code(preview, language="xml")
+                    st.code(preview_text, language="xml")
             except edgar_search.EdgarError as e:
                 st.error(f"공시 원문 조회 실패: {e}")
 
-        # --- 4. 13F 보유내역 (실험적) --------------------------------------
+        # --- 4. 감성분석 매수/매도 신호 (FinBERT, Encoder 계열) ---------------
+        st.header("4. 감성분석 매수/매도 신호")
+        st.caption(
+            "ProsusAI/finbert(Encoder)로 공시 본문 감성을 분석해 참고용 매수/매도 신호로 변환합니다. "
+            "별도 프로세스인 sentiment_service(FastAPI)가 떠 있어야 동작합니다."
+        )
+        if not preview_text:
+            st.info("공시 원문을 먼저 불러와야 감성분석을 실행할 수 있습니다.")
+        elif st.button("감성분석 실행"):
+            # FinBERT 입력 토큰 한도(512)를 고려해 순수 텍스트 앞부분만 사용한다.
+            plain_text = sentiment_client.strip_html(preview_text)[:2000]
+            try:
+                result = sentiment_client.analyze_sentiment(plain_text)
+            except sentiment_client.SentimentServiceError as e:
+                st.error(str(e))
+                result = None
+
+            if result:
+                st.plotly_chart(render_sentiment_gauge(result["score"]), use_container_width=True)
+                signal_color = SIGNAL_COLORS.get(result["signal"], "#7a7a7a")
+                st.markdown(
+                    f"<div style='text-align:center'><span style='background:{signal_color}22;"
+                    f"color:{signal_color};padding:8px 20px;border-radius:9999px;font-weight:600'>"
+                    f"{result['signal']}</span></div>",
+                    unsafe_allow_html=True,
+                )
+                st.caption(
+                    f"양성 {result['positive']:.1%} · 중립 {result['neutral']:.1%} · "
+                    f"부정 {result['negative']:.1%} (점수 {result['score']:+.2f})"
+                )
+                st.caption("⚠️ 참고용 신호입니다. 임계값은 라벨된 데이터로 검증되지 않은 시작값입니다.")
+
+        # --- 5. 13F 보유내역 (실험적) --------------------------------------
         if picked_filing["form"].startswith("13F"):
-            st.header("4. 13F 기관투자자 보유내역")
+            st.header("5. 13F 기관투자자 보유내역")
             st.warning(
                 "⚠️ 실험적 기능: CUSIP→Ticker 매핑 정확도가 실측 기준 미달(목표 98%)입니다. "
                 "매핑되지 않은 종목은 '매핑 확인 필요'로 표시됩니다."
