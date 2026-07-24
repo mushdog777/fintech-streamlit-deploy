@@ -568,20 +568,23 @@ def render_overview(company, filings):
             df_trend["signed_shares"] = df_trend["acquired_shares"] - df_trend["disposed_shares"]
             df_trend["type"] = df_trend["signed_shares"].apply(lambda s: "취득 (A)" if s >= 0 else "처분 (D)")
 
+            axis_dark = dict(labelColor="#C2BFB6", titleColor="#C2BFB6", domainColor="#47443F", tickColor="#47443F")
             chart = (
                 alt.Chart(df_trend)
                 .mark_bar(size=20)
                 .encode(
-                    x=alt.X("filing_date:N", title="공시일", axis=alt.Axis(labelAngle=0, labelColor="#C2BFB6")),
-                    y=alt.Y("signed_shares:Q", title="주식 수 (+취득, -처분)", axis=alt.Axis(gridColor="#44423F", labelColor="#C2BFB6")),
+                    x=alt.X("filing_date:N", title="공시일", axis=alt.Axis(labelAngle=0, **axis_dark)),
+                    y=alt.Y("signed_shares:Q", title="주식 수 (+취득, -처분)", axis=alt.Axis(gridColor="#47443F", **axis_dark)),
                     color=alt.Color(
                         "type:N",
                         scale=alt.Scale(domain=["취득 (A)", "처분 (D)"], range=[COLOR_ACQUIRED, COLOR_DISPOSED]),
-                        legend=alt.Legend(orient="top", title=None),
+                        legend=alt.Legend(orient="top", title=None, labelColor="#C2BFB6"),
                     ),
                     tooltip=["filing_date", "owner", "acquired_shares", "disposed_shares", "net_shares"],
                 )
                 .properties(height=240)
+                .configure_view(fill="transparent", strokeWidth=0)
+                .configure(background="transparent")
             )
             st.altair_chart(chart, use_container_width=True)
         else:
