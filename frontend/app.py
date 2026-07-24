@@ -392,6 +392,24 @@ st.markdown(
         font-family: var(--font-head) !important;
         font-variant-numeric: tabular-nums;
     }
+    [data-testid="stMarkdownContainer"] table {
+        border-collapse: collapse;
+        width: 100%;
+    }
+    [data-testid="stMarkdownContainer"] table th,
+    [data-testid="stMarkdownContainer"] table td {
+        border-bottom: 1px solid var(--border);
+        padding: 6px 10px;
+        text-align: left;
+    }
+    [data-testid="stMarkdownContainer"] table th {
+        color: var(--text-muted);
+        font-weight: 600;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        border-bottom: 1px solid var(--border-strong);
+    }
 
     /* Buttons: warm coral primary, friendly rounded pill */
     .stButton > button {
@@ -529,15 +547,17 @@ def render_yahoo_analyst_signal(company):
                 f"{counts['strongSell']/total:.0%}",
             ],
         }
-        st.dataframe(rec_data, use_container_width=True)
+        df_rec = pd.DataFrame(rec_data)
+        st.write(df_rec.to_html(escape=False, index=False), unsafe_allow_html=True)
 
         tp = yf_result["target_price"]
         if tp.get("mean"):
             st.caption("애널리스트 목표주가 요약")
-            p1, p2, p3, p4 = st.columns(4)
+            p1, p2 = st.columns(2)
             p1.metric("현재가", f"${tp['current']:.2f}" if tp.get("current") else "N/A")
-            p2.metric("목표 최저", f"${tp['low']:.1f}" if tp.get("low") else "N/A")
-            p3.metric("목표 평균", f"${tp['mean']:.1f}" if tp.get("mean") else "N/A")
+            p2.metric("목표 평균", f"${tp['mean']:.1f}" if tp.get("mean") else "N/A")
+            p3, p4 = st.columns(2)
+            p3.metric("목표 최저", f"${tp['low']:.1f}" if tp.get("low") else "N/A")
             p4.metric("목표 최고", f"${tp['high']:.1f}" if tp.get("high") else "N/A")
 
 
@@ -665,8 +685,8 @@ def render_filings(company, filings):
                 for t in parsed["transactions"]
             ]
             if tx_rows:
-                df = pd.DataFrame(tx_rows)
-                st.dataframe(df.drop(columns=["signed_shares"]), use_container_width=True)
+                df = pd.DataFrame(tx_rows).drop(columns=["signed_shares"])
+                st.write(df.to_html(escape=False, index=False), unsafe_allow_html=True)
 
     elif picked_filing["form"].startswith("13F"):
         st.markdown("---")
@@ -695,7 +715,12 @@ def render_filings(company, filings):
                     }
                     for h in holdings
                 ]
-                st.dataframe(rows, use_container_width=True)
+                df_holdings = pd.DataFrame(rows)
+                st.markdown(
+                    f"<div style='max-height:500px; overflow-y:auto; border:1px solid var(--border); border-radius:var(--radius-sm);'>"
+                    f"{df_holdings.to_html(escape=False, index=False)}</div>",
+                    unsafe_allow_html=True,
+                )
 
     with st.expander("공시 원문 보기", expanded=True):
         try:
