@@ -3,6 +3,7 @@ streamlit==1.59.2
 plotly==6.9.0
 pandas
 altair
+yfinance
 
 # AI 감성 분석 백엔드용 의존성
 fastapi==0.139.0

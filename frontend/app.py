@@ -21,7 +21,7 @@ import plotly.graph_objects as go
 import streamlit as st
 import streamlit.components.v1 as components
 
-from services import edgar_search, form4_parser, sentiment_client, thirteenf_parser
+from services import edgar_search, form4_parser, sentiment_client, thirteenf_parser, yahoo_finance
 
 # 다이버징 팔레트(취득=파랑 / 처분=빨강) — dataviz 스킬의 검증된 diverging pair
 COLOR_ACQUIRED = "#2a78d6"
@@ -300,37 +300,90 @@ if company:
             except edgar_search.EdgarError as e:
                 st.error(f"공시 원문 조회 실패: {e}")
 
-        # --- 4. 감성분석 매수/매도 신호 (FinBERT, Encoder 계열) ---------------
-        st.header("4. 감성분석 매수/매도 신호")
-        st.caption(
-            "ProsusAI/finbert(Encoder)로 공시 본문 감성을 분석해 참고용 매수/매도 신호로 변환합니다. "
-            "별도 프로세스인 sentiment_service(FastAPI)가 떠 있어야 동작합니다."
-        )
-        if not preview_text:
-            st.info("공시 원문을 먼저 불러와야 감성분석을 실행할 수 있습니다.")
-        elif st.button("감성분석 실행"):
-            # FinBERT 입력 토큰 한도(512)를 고려해 순수 텍스트 앞부분만 사용한다.
-            plain_text = sentiment_client.strip_html(preview_text)[:2000]
-            try:
-                result = sentiment_client.analyze_sentiment(plain_text)
-            except sentiment_client.SentimentServiceError as e:
-                st.error(str(e))
-                result = None
+        # --- 4. Yahoo Finance 애널리스트 투자 신호 --------------------------------
+        st.header("4. 애널리스트 투자 신호 (Yahoo Finance)")
+        st.caption("Yahoo Finance 실시간 애널리스트 컨센서스를 기반으로 매수/매도 신호를 산출합니다.")
 
-            if result:
-                st.plotly_chart(render_sentiment_gauge(result["score"]), use_container_width=True)
-                signal_color = SIGNAL_COLORS.get(result["signal"], "#7a7a7a")
+        ticker = company.get("ticker", "").strip()
+        if not ticker:
+            st.warning("티커 정보가 없어 Yahoo Finance 애널리스트 데이터를 불러올 수 없습니다.")
+        elif st.button("애널리스트 투자 신호 조회"):
+            # ── 4-A. Yahoo Finance 애널리스트 의견 조회 ─────────────────────────
+            with st.spinner(f"Yahoo Finance에서 {ticker} 애널리스트 데이터 조회 중..."):
+                yf_result = yahoo_finance.get_analyst_summary(ticker)
+
+            if not yf_result:
+                st.error(f"{ticker}의 Yahoo Finance 데이터를 가져올 수 없습니다.")
+            else:
+                yf_score = yf_result["consensus_score"]
+                yf_signal = yf_result["consensus_label"]
+
+                # ── 4-B. 신호 게이지 렌더링 ────────────────────────────────────
+                st.plotly_chart(render_sentiment_gauge(yf_score), use_container_width=True)
+                signal_color = SIGNAL_COLORS.get(yf_signal, "#7a7a7a")
                 st.markdown(
                     f"<div style='text-align:center'><span style='background:{signal_color}22;"
-                    f"color:{signal_color};padding:8px 20px;border-radius:9999px;font-weight:600'>"
-                    f"{result['signal']}</span></div>",
+                    f"color:{signal_color};padding:8px 20px;border-radius:9999px;font-weight:700;font-size:1.1rem'>"
+                    f"⚡ {yf_signal}</span></div>",
                     unsafe_allow_html=True,
                 )
-                st.caption(
-                    f"양성 {result['positive']:.1%} · 중립 {result['neutral']:.1%} · "
-                    f"부정 {result['negative']:.1%} (점수 {result['score']:+.2f})"
-                )
-                st.caption("⚠️ 참고용 신호입니다. 임계값은 라벨된 데이터로 검증되지 않은 시작값입니다.")
+                st.write("")
+
+                # ── 4-C. 요약 메트릭 ────────────────────────────────────────────
+                col1, col2, col3 = st.columns(3)
+                col1.metric("📊 컨센서스 점수", f"{yf_score:+.3f}")
+                col2.metric("👥 총 애널리스트 수", f"{yf_result['counts']['total']}명")
+                col3.metric("🏷️ 컨센서스 등급", yf_signal)
+
+                # ── 4-D. 애널리스트 추천 분포 ────────────────────────────────────
+                with st.expander(f"Yahoo Finance 애널리스트 상세 ({ticker})", expanded=True):
+                    counts = yf_result["counts"]
+                    total = counts["total"]
+                    rec_data = {
+                        "등급": ["⭐⭐ Strong Buy", "⭐ Buy", "〰 Hold", "🔻 Sell", "🔻🔻 Strong Sell"],
+                        "건수": [
+                            counts["strongBuy"], counts["buy"], counts["hold"],
+                            counts["sell"], counts["strongSell"]
+                        ],
+                        "비율": [
+                            f"{counts['strongBuy']/total:.0%}",
+                            f"{counts['buy']/total:.0%}",
+                            f"{counts['hold']/total:.0%}",
+                            f"{counts['sell']/total:.0%}",
+                            f"{counts['strongSell']/total:.0%}",
+                        ],
+                    }
+                    st.dataframe(rec_data, use_container_width=True)
+
+                    # 목표주가
+                    tp = yf_result["target_price"]
+                    if tp.get("mean"):
+                        st.write("")
+                        p1, p2, p3, p4 = st.columns(4)
+                        p1.metric("현재가", f"${tp['current']:.2f}" if tp.get("current") else "N/A")
+                        p2.metric("목표 최저", f"${tp['low']:.1f}" if tp.get("low") else "N/A")
+                        p3.metric("목표 평균", f"${tp['mean']:.1f}" if tp.get("mean") else "N/A")
+                        p4.metric("목표 최고", f"${tp['high']:.1f}" if tp.get("high") else "N/A")
+
+                    # 최근 업그레이드/다운그레이드
+                    if yf_result["recent_actions"]:
+                        st.write("")
+                        st.caption("최근 애널리스트 의견 변경")
+                        action_rows = []
+                        for a in yf_result["recent_actions"]:
+                            direction = {"up": "⬆ 상향", "down": "⬇ 하향", "main": "➡ 유지", "init": "🆕 개시", "reit": "↩ 재확인"}.get(a["action"], a["action"])
+                            action_rows.append({
+                                "날짜": a["date"],
+                                "증권사": a["firm"],
+                                "변경": direction,
+                                "이전": a["from_grade"] or "-",
+                                "현재": a["to_grade"] or "-",
+                                "목표가": f"${a['price_target']:.0f}" if a.get("price_target") else "-",
+                            })
+                        st.dataframe(action_rows, use_container_width=True)
+
+                st.caption("⚠️ 참고용 신호입니다. 투자 결정은 반드시 본인의 판단 하에 이루어져야 합니다.")
+
 
         # --- 5. 13F 보유내역 (실험적) --------------------------------------
         if picked_filing["form"].startswith("13F"):

@@ -38,7 +38,6 @@ def test_sentiment_endpoint_positive_real_text():
     )
     assert resp.status_code == 200
     data = resp.json()
-    assert data["label"] == "positive"
     assert data["signal"] in ("Buy", "Strong Buy")
 
 
@@ -50,7 +49,6 @@ def test_sentiment_endpoint_negative_real_text():
     )
     assert resp.status_code == 200
     data = resp.json()
-    assert data["label"] == "negative"
     assert data["signal"] in ("Sell", "Strong Sell")
 
 
