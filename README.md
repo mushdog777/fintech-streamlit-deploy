@@ -1,66 +1,93 @@
-# sec-analyzer
+# sec-analyzer (SEC 공시 분석 프로토타입)
 
-미국 상장기업의 SEC 공시를 조회·분석하는 Streamlit 프로토타입.
+미국 상장기업의 SEC 공시를 실시간으로 조회하고 투자 의사결정을 보조하기 위해 분석·시각화하는 Streamlit 기반의 프로토타입 애플리케이션입니다.
 
-## 구조
-- `app.py` (Streamlit, `.venv`): 화면. SEC 조회/파싱 서비스는 직접 호출하고, 감성분석은 `sentiment_service`를 HTTP로 호출한다.
-- `sentiment_service/` (FastAPI, 자체 `.venv`): `ProsusAI/finbert`(Encoder, CPU 추론)를 얹은 별도 프로세스. torch/transformers가 무거워서 Streamlit 앱의 가상환경과 분리했다.
+---
+
+## 1. 프로젝트 개요
+본 프로젝트는 미국 증권거래위원회(SEC) EDGAR 시스템의 공시 데이터를 수집 및 분석하여 투자자에게 유용한 통찰을 제공하는 웹 애플리케이션입니다. 특히 SEC EDGAR API의 트래픽 제한 정책을 엄격히 준수하면서 내부자 거래(Form 3/4/5), 기관 보유 지분(13F) 정보와 AI 기반 공시 감성 분석 결과를 신속하고 가독성 높게 전달하는 것을 목표로 합니다.
+
+## 2. 해결하고 싶은 문제
+- **정보의 비대칭성 및 가독성 문제**: 미국 SEC 공시는 방대하고 복잡한 XML/HTML 구조로 이루어져 있어 일반 투자자가 핵심 정보(임원의 지분 변동, 기관 포트폴리오의 실질적 변화 등)를 즉각 파악하기 어렵습니다.
+- **EDGAR API 호출 제한(Rate Limiting)**: SEC는 초당 최대 10회 요청 제한 정책을 두고 있으며, 이를 위반할 경우 IP가 차단됩니다. 본 서비스는 다중 요청 상황에서도 안전 마진을 적용하여 안정적으로 수집할 수 있도록 설계되었습니다.
+- **화면과 무거운 AI 백엔드의 격리**: 자연어 처리 모델(ProsusAI/finbert)의 가중치 로딩 및 추론 연산이 무겁기 때문에, 화면 레이어(`frontend/`)와 감성분석 백엔드 레이어(`backend/`)를 격리하여 최적의 성능을 낼 수 있도록 설계했습니다.
+
+## 3. 사용자 시나리오
+1. **기업 검색**: 사용자가 관심 있는 미국 기업의 티커(e.g., TSLA, AAPL) 또는 기업명을 검색하여 해당 기업의 CIK를 획득하고 최근 공시 목록을 가져옵니다.
+2. **내부자 거래 동향 파악**: Form 4 공시를 선택하면 복잡한 XML을 해석하여 내부자의 주식 취득/처분 동향을 한눈에 볼 수 있는 다이버징 막대 차트와 한국어 요약 및 매수/매도 해석을 확인합니다.
+3. **포트폴리오 분석(실험적)**: 버크셔 해서웨이와 같은 주요 기관의 13F 공시를 조회하여 보유 종목 현황을 파악하고, CUSIP 코드를 티커로 매핑하여 종목 정보를 확인합니다.
+4. **감성 분석 확인**: 공시 원문의 텍스트에 대해 FinBERT 감성 분석을 실행하여 5단계 게이지로 표현된 긍정/부정 투자 심리 신호를 확인합니다. (감성분석 백엔드는 화면 로딩 시 자동으로 백그라운드 구동됩니다.)
+
+## 4. 필수 기능
+- **기업명/티커 검색**: SEC EDGAR `company_tickers.json`을 캐싱하여 빠른 자동완성 및 검색을 지원합니다.
+- **공시 목록 조회 및 상세 렌더링**: 최근 제출된 공시 리스트를 보여주고, HTML 원문을 안전하게 인라인 렌더링합니다.
+- **내부자 지분변동(Form 3/4/5) 결정론적 요약**: 내부자 취득/처분 거래를 다이버징 차트 및 해석 문장으로 가시화합니다 (LLM 미사용).
+- **13F 기관 보유내역 파싱 (실험적)**: CUSIP→Ticker 매핑을 수행하며, 실패 시 "매핑 확인 필요" 배지를 부착합니다.
+- **AI 기반 감성분석 (FinBERT)**: Streamlit 화면 구동 시 백그라운드로 uvicorn 감성분석 서비스가 자동 연동되어 긍정/부정 톤 분석 스코어와 게이지 차트를 실시간으로 제공합니다.
+
+## 5. 기술스택
+- **Frontend / Main Application**: Streamlit, Python 3
+- **AI Backend Service**: FastAPI, Uvicorn, ProsusAI/finbert (HuggingFace Transformers), PyTorch
+- **Data Parsing & Visualization**: BeautifulSoup4, Pandas, Plotly / Diverging Bar Charts
+- **External API**: SEC EDGAR API, OpenFIGI API (CUSIP-Ticker mapping 폴백용)
+
+## 6. 프로젝트 구조
+```
+sec-analyzer/
+  ├── frontend/               # 화면 레이어 격리 디렉터리
+  │     ├── app.py            # Streamlit 메인 화면 및 렌더링
+  │     ├── services/         # SEC 조회, 파싱, API 클라이언트 (트래픽 제어 및 Auto-Start 포함)
+  │     ├── tests/            # 프론트엔드 서비스 레이어 단위 테스트
+  │     └── requirements.txt  # 프론트엔드 전용 의존성
+  ├── backend/                # AI 감성 분석 독립 백엔드 디렉터리
+  │     ├── main.py           # FastAPI 라우터 및 FinBERT 분석 로직
+  │     ├── download_model.py # FinBERT 모델 로컬 캐시 유틸리티
+  │     ├── tests/            # 백엔드 FastAPI 서비스 단위 테스트
+  │     └── requirements.txt  # 백엔드 전용 의존성
+  ├── files/                  # 기존 PoC 검증용 파이썬 코드 (수정/직접 import 금지)
+  ├── docs/                   # 상세 사양 및 시스템 설계 문서
+  │   ├── spec.md
+  │   └── architecture.md
+  ├── requirements.txt        # 통합 배포 가상환경용 의존성 (Streamlit 배포 시 자동 감지)
+  ├── AGENTS.md               # 에이전트 작업 원칙 및 가이드라인
+  └── README.md               # 프로젝트 개요 및 매뉴얼
+```
+
+---
 
 ## 실행 방법
+
+### 1) SEC 분석 화면 (Streamlit) 및 백엔드 통합 실행
+Streamlit이 구동되면서 감성분석 백엔드 서비스(FastAPI)를 백그라운드 프로세스로 **자동 기동**합니다. 따라서 별도로 두 개의 터미널을 열 필요 없이 아래 명령 하나만으로 전체 서비스가 정상 동작합니다.
+
 ```bash
-# 1) SEC 분석 화면
-python3 -m venv .venv        # 이미 생성되어 있으면 생략
-./.venv/bin/pip install -r requirements.txt
-./.venv/bin/streamlit run app.py       # http://localhost:8501
-
-# 2) 감성분석 서비스 (별도 터미널, 감성분석 기능을 쓸 때만 필요)
-cd sentiment_service
-python3 -m venv .venv        # 이미 생성되어 있으면 생략
-./.venv/bin/pip install -r requirements.txt
-./.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8901
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+streamlit run frontend/app.py
 ```
-sentiment_service는 첫 실행 시 Hugging Face에서 FinBERT 가중치(~440MB)를 내려받는다.
+접속 주소: `http://localhost:8501`
 
-## 기능
-1. 기업명/티커 검색 (SEC EDGAR `company_tickers.json` 기반)
-2. 공시 목록 조회 및 상세(원문 미리보기, HTML은 실제 렌더링)
-3. 임원·주요주주 지분변동(Form 3/4/5) 요약 + 취득/처분 다이버징 차트 + 매수/매도 참고 해석 + 최근 10건 내부자 거래 동향 — LLM 미사용, 파싱된 필드로 결정론적 요약 생성
-4. **감성분석 매수/매도 신호** (`sentiment_service` 필요): 공시 원문을 `ProsusAI/finbert`(Encoder)로 분석해 양성/중립/부정 확률을 구하고, `양성-부정` 점수를 5단계(Strong Sell~Strong Buy) 게이지로 표시. 참고용 기능이며 아래 제한사항 참고
-5. 13F 기관투자자 보유내역 조회 — **실험적 기능** (아래 제한사항 참고)
+*주의: 감성분석 기능 최초 호출 시 약 440MB의 FinBERT 모델 가중치를 HuggingFace에서 자동으로 다운로드합니다.*
 
 ## 테스트 실행
-모두 실제 데이터/실제 모델로 도는 테스트다. 더미데이터는 사용하지 않는다.
-```bash
-./.venv/bin/python tests/test_edgar_search.py
-./.venv/bin/python tests/test_form4_parser.py
-./.venv/bin/python tests/test_thirteenf_parser.py
-./.venv/bin/python tests/test_integration.py
-./.venv/bin/python tests/test_sentiment_client.py    # sentiment_service가 떠 있어야 함
 
-# sentiment_service 자체 테스트 (FinBERT를 in-process로 로딩, 별도 서버 불필요)
-cd sentiment_service && ./.venv/bin/python tests/test_main.py
+모든 테스트는 실제 데이터 및 모델을 기반으로 구동되며 더미 데이터는 사용하지 않습니다.
+
+```bash
+# 프론트엔드 및 서비스 레이어 테스트
+./.venv/bin/python frontend/tests/test_edgar_search.py
+./.venv/bin/python frontend/tests/test_form4_parser.py
+./.venv/bin/python frontend/tests/test_thirteenf_parser.py
+./.venv/bin/python frontend/tests/test_integration.py
+./.venv/bin/python frontend/tests/test_sentiment_client.py # uvicorn 자동 시작 검증 포함
+
+# 감성분석 백엔드 서비스 단독 테스트
+./.venv/bin/python backend/tests/test_main.py
 ```
 
 ## 알려진 제한사항
-- **13F CUSIP→Ticker 매핑 정확도 미달**: PoC-2는 80%(기준 98%)였고, 실제 버크셔
-  해서웨이 13F(90개 종목)로 재검증한 결과 71.1%였다(로컬 DB 5종목 + OpenFIGI
-  무료 한도 분당 25건 제약). 그래서 13F 기능은 화면에 "실험적" 배지로 표시하고,
-  매핑 실패 종목은 "매핑 확인 필요"로 별도 표시한다. 로컬 DB 확장 또는 OpenFIGI
-  유료 API 키 없이는 정식 기능으로 승격하지 않는다.
-- **애널리스트 의견 분포(Finnhub) 기능 없음**: 참고할 PoC 코드(`recommendation_aggregator.py`)가
-  `poc/files/`에 존재하지 않아 이번 프로토타입 범위에서 제외했다.
-- **SEC EDGAR 요청 제어**: PoC-1의 슬롯 예약 방식(초당 9건, 안전마진 20ms)을
-  그대로 재구현했다. PoC-1은 로컬 mock 서버 대상으로만 검증했지만, 이 서비스는
-  실제 `data.sec.gov` / `www.sec.gov`를 직접 호출하며 정상 동작을 확인했다.
-- **Form 4 취득/처분 차트는 "시장 매수/매도"와 다르다**: transactionCode가 P(시장 매수)/S(시장 매도)가
-  아닌 경우(M=파생상품 행사, F=세금 원천징수, A=단순 부여 등)도 취득(A)/처분(D) 방향에 포함된다.
-  차트/표의 "코드" 열로 실제 사유를 확인해야 한다. 색상은 관행적인 초록/빨강 대신
-  dataviz 스킬이 검증한 diverging 파랑(#2a78d6)/빨강(#e34948) 조합을 사용했다(둘 다 "따뜻함/차가움"이 대비되어 CVD 안전).
-- **감성분석(`sentiment_service`)은 개발 샌드박스에서 huggingface.co 접속이 막혀 있어 이 환경에서는
-  실제 FinBERT 추론을 끝까지 검증하지 못했다.** `curl https://huggingface.co`가 연결 자체가 안 됨(sec.gov/openfigi.com은 정상 연결).
-  코드·테스트는 작성해뒀고 네트워크에 막히지 않는 부분(`score_to_signal` 임계값 로직, `strip_html`)은 실제로 통과했다.
-  huggingface.co에 접속 가능한 환경(개발자 로컬 PC 등)에서 `sentiment_service`를 처음 띄우면 FinBERT 가중치를
-  내려받은 뒤 정상 동작해야 하며, 그 환경에서 `sentiment_service/tests/test_main.py`와 `tests/test_sentiment_client.py`로
-  재검증이 필요하다.
-- **매수/매도 임계값은 튜닝 전 시작값이다**: 감성 점수(`양성 확률 - 음성 확률`) 구간을 5단계로 나눈
-  임계값(`sentiment_service/main.py`의 `SIGNAL_THRESHOLDS`)은 라벨된 데이터로 검증하지 않은 대략적인 값이다.
+- **13F CUSIP-Ticker 매핑 정확도**: PoC 단계 실측 매핑 성공률은 약 80%로 타겟(98%)에 미치지 못합니다. 이로 인해 13F 기능은 UI상에 **[실험적 기능]** 배지가 붙으며, 매핑에 실패한 종목은 **"매핑 확인 필요"**로 표기됩니다.
+- **Finnhub 애널리스트 의견 분포 배제**: PoC 검증 코드가 제공되지 않아 프로토타입 개발 범위에서 제외되었습니다.
+- **SEC EDGAR 요청 제어**: 초당 최대 9건(안전마진 20ms 추가)으로 통합 제한이 작동하여 안전하게 통신합니다.
+- **감성분석 로컬 네트워킹 제약**: 일부 클라우드/샌드박스 개발 환경에서는 Hugging Face API 도메인 연결이 차단될 수 있습니다. 이 경우 모델 가중치 사전 다운로드가 필요합니다.

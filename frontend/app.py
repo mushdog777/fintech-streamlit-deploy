@@ -4,6 +4,17 @@ SEC 공시 분석 프로토타입 - Streamlit 진입점.
 services/ 계층의 테스트 통과된 함수만 호출한다. 새로운 데이터 처리 로직은 여기서 추가하지 않는다.
 """
 
+import os
+import sys
+
+# frontend/ 및 그 하위 services/ 경로를 sys.path에 추가하여 패키지 탐색 순서 확보
+current_dir = os.path.dirname(os.path.abspath(__file__))
+if current_dir not in sys.path:
+    sys.path.insert(0, current_dir)
+services_dir = os.path.join(current_dir, "services")
+if services_dir not in sys.path:
+    sys.path.insert(0, services_dir)
+
 import altair as alt
 import pandas as pd
 import plotly.graph_objects as go

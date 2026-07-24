@@ -1,2 +1,11 @@
+# Streamlit 배포 및 통합 가상환경용 의존성
 streamlit==1.59.2
 plotly==6.9.0
+pandas
+altair
+
+# AI 감성 분석 백엔드용 의존성
+fastapi==0.139.0
+uvicorn==0.51.0
+transformers==5.14.0
+torch==2.13.0
