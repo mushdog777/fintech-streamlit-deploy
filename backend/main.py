@@ -71,19 +71,67 @@ def analyze_sentiment(req: SentimentRequest) -> SentimentResponse:
     if not text:
         raise HTTPException(400, "text가 비어있습니다")
 
-    # FinBERT 최대 토큰 512 — 넘으면 앞부분만 사용
-    result = _classifier(text, truncation=True, max_length=512)[0]
-    probs = {r["label"]: r["score"] for r in result}
-    score = probs.get("positive", 0.0) - probs.get("negative", 0.0)
-    top_label = max(probs, key=probs.get)
+    # 1. 텍스트를 단어 단위로 쪼개서 약 350단어씩 최대 3개 청크 추출 (연산량/시간 제한 보존)
+    words = text.split()
+    chunk_word_size = 350
+    chunks = []
+    for i in range(0, len(words), chunk_word_size):
+        chunk_text = " ".join(words[i:i+chunk_word_size])
+        chunks.append(chunk_text)
+        if len(chunks) >= 3:  # 최대 3개 청크만 골고루 슬라이싱하여 CPU 연산 한계 보장
+            break
+
+    if not chunks:
+        chunks = [text]
+
+    # 2. 각 청크별 FinBERT 분류 실행 및 결과 취합
+    all_results = []
+    for chunk in chunks:
+        res = _classifier(chunk, truncation=True, max_length=512)[0]
+        probs = {r["label"].lower(): r["score"] for r in res}
+        all_results.append(probs)
+
+    # 3. 각 라벨 확률의 평균값 도출 (5단계 감성 라벨 대응)
+    avg_probs = {
+        "very positive": 0.0,
+        "positive": 0.0,
+        "neutral": 0.0,
+        "negative": 0.0,
+        "very negative": 0.0
+    }
+    for probs in all_results:
+        for k in avg_probs.keys():
+            avg_probs[k] += probs.get(k, 0.0)
+
+    n = len(all_results)
+    for k in avg_probs.keys():
+        avg_probs[k] /= n
+
+    # 4. 중립 제외 긍정/부정 상대적 비율 재배치 및 노이즈 방지 스무딩 스코어링
+    pos = avg_probs["positive"] + avg_probs["very positive"]
+    neg = avg_probs["negative"] + avg_probs["very negative"]
+    denom = pos + neg
+
+    if denom > 0.001:
+        pos_ratio = pos / denom
+        neg_ratio = neg / denom
+        alpha = 0.15
+        score = (pos - neg) / (denom + alpha)
+    else:
+        pos_ratio = 0.0
+        neg_ratio = 0.0
+        score = 0.0
+
+    signal = score_to_signal(score)
+    top_label = max(avg_probs, key=avg_probs.get).title()  # 첫 글자 대문자화
 
     return SentimentResponse(
         label=top_label,
-        positive=probs.get("positive", 0.0),
-        negative=probs.get("negative", 0.0),
-        neutral=probs.get("neutral", 0.0),
+        positive=pos_ratio,
+        negative=neg_ratio,
+        neutral=0.0,
         score=score,
-        signal=score_to_signal(score),
+        signal=signal,
     )
 
 
